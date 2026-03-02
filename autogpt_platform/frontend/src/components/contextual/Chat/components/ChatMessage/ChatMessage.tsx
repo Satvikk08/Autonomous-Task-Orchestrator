@@ -3,13 +3,19 @@
 import { Button } from "@/components/atoms/Button/Button";
 import { useSupabase } from "@/lib/supabase/hooks/useSupabase";
 import { cn } from "@/lib/utils";
+import { toast } from "@/components/molecules/Toast/use-toast";
 import {
   ArrowsClockwiseIcon,
   CheckCircleIcon,
   CheckIcon,
+  CopyIcon,
+  ShareNetworkIcon,
+  SpeakerHighIcon,
+  StopIcon,
 } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
+import { useTextToSpeech } from "./useTextToSpeech";
 import { AgentCarouselMessage } from "../AgentCarouselMessage/AgentCarouselMessage";
 import { AIChatBubble } from "../AIChatBubble/AIChatBubble";
 import { AuthPromptWidget } from "../AuthPromptWidget/AuthPromptWidget";
@@ -77,6 +83,7 @@ export function ChatMessage({
     isOperationInProgress,
   } = useChatMessage(message);
   const displayContent = getDisplayContent(message, isUser);
+  const tts = useTextToSpeech(displayContent);
 
   const handleAllCredentialsComplete = useCallback(
     function handleAllCredentialsComplete() {
@@ -129,6 +136,31 @@ export function ChatMessage({
     },
     [displayContent, message],
   );
+
+  async function handleShare() {
+    if (message.type !== "message" || !displayContent) return;
+
+    // Try native Web Share API first (mobile / supported browsers)
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ text: displayContent });
+        return;
+      } catch {
+        // User cancelled or share failed, fall through to clipboard
+      }
+    }
+
+    // Fallback: copy the message content to clipboard
+    try {
+      await navigator.clipboard.writeText(displayContent);
+      toast({ title: "Message copied to clipboard", variant: "success" });
+    } catch {
+      toast({
+        title: "Failed to copy message",
+        variant: "destructive",
+      });
+    }
+  }
 
   const handleTryAgain = useCallback(() => {
     if (message.type !== "message" || !onSendMessage) return;
@@ -395,33 +427,52 @@ export function ChatMessage({
                 </Button>
               )}
               {!isUser && isFinalMessage && !isStreaming && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleCopy}
-                  aria-label="Copy message"
-                  className="p-1"
-                >
-                  {copied ? (
-                    <CheckIcon className="size-4 text-green-600" />
-                  ) : (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="size-3 text-zinc-600"
+                <div className="flex items-center gap-0">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleCopy}
+                    aria-label="Copy message"
+                    className="p-1"
+                  >
+                    {copied ? (
+                      <CheckIcon className="size-4 text-green-600" />
+                    ) : (
+                      <CopyIcon className="size-4 text-zinc-600" />
+                    )}
+                  </Button>
+                  {tts.isSupported && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={tts.toggle}
+                      aria-label={
+                        tts.status === "playing"
+                          ? "Stop reading aloud"
+                          : "Read aloud"
+                      }
+                      className="p-1"
                     >
-                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                    </svg>
+                      {tts.status === "playing" ? (
+                        <StopIcon
+                          className="size-4 text-violet-600"
+                          weight="fill"
+                        />
+                      ) : (
+                        <SpeakerHighIcon className="size-4 text-zinc-600" />
+                      )}
+                    </Button>
                   )}
-                </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleShare}
+                    aria-label="Share message"
+                    className="p-1"
+                  >
+                    <ShareNetworkIcon className="size-4 text-zinc-600" />
+                  </Button>
+                </div>
               )}
             </div>
           </div>
