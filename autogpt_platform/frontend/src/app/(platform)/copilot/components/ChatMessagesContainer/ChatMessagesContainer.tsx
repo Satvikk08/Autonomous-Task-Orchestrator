@@ -6,6 +6,7 @@ import {
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { LoadingSpinner } from "@/components/atoms/LoadingSpinner/LoadingSpinner";
 import { UIDataTypes, UIMessage, UITools } from "ai";
+import { AssistantMessageActions } from "./components/AssistantMessageActions";
 import { MessagePartRenderer } from "./components/MessagePartRenderer";
 import { ThinkingIndicator } from "./components/ThinkingIndicator";
 
@@ -15,6 +16,7 @@ interface Props {
   error: Error | undefined;
   isLoading: boolean;
   headerSlot?: React.ReactNode;
+  sessionID?: string | null;
 }
 
 export function ChatMessagesContainer({
@@ -23,6 +25,7 @@ export function ChatMessagesContainer({
   error,
   isLoading,
   headerSlot,
+  sessionID,
 }: Props) {
   const lastMessage = messages[messages.length - 1];
 
@@ -72,6 +75,12 @@ export function ChatMessagesContainer({
             messageIndex === messages.length - 1 &&
             message.role === "assistant";
 
+          const isStreaming = status === "streaming" || status === "submitted";
+          const showActions =
+            message.role === "assistant" &&
+            !isStreaming &&
+            message.parts.some((p) => p.type === "text");
+
           return (
             <Message from={message.role} key={message.id}>
               <MessageContent
@@ -93,6 +102,12 @@ export function ChatMessagesContainer({
                   <ThinkingIndicator active={showThinking} />
                 )}
               </MessageContent>
+              {showActions && (
+                <AssistantMessageActions
+                  message={message}
+                  sessionID={sessionID ?? null}
+                />
+              )}
             </Message>
           );
         })}
