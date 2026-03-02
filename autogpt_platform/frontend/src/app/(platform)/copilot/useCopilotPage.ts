@@ -251,6 +251,11 @@ export function useCopilotPage() {
         variant: "destructive",
       });
     }
+
+    // Refresh session so hasActiveStream updates (clears isReconnecting)
+    queryClient.invalidateQueries({
+      queryKey: getGetV2GetSessionQueryKey(sessionId),
+    });
   }
 
   // Hydrate messages from REST API when not actively streaming
@@ -396,10 +401,13 @@ export function useCopilotPage() {
     }
   }, [isDeleting]);
 
-  // True while reconnecting or backend has active stream but we haven't connected yet
+  // True while reconnecting or backend has active stream but we haven't connected yet.
+  // Suppressed after explicit stop (ref gives immediate effect; cache invalidation
+  // will clear hasActiveStream on the next render cycle).
   const isReconnecting =
-    isReconnectScheduled ||
-    (hasActiveStream && status !== "streaming" && status !== "submitted");
+    !isExplicitStopRef.current &&
+    (isReconnectScheduled ||
+      (hasActiveStream && status !== "streaming" && status !== "submitted"));
 
   return {
     sessionId,
