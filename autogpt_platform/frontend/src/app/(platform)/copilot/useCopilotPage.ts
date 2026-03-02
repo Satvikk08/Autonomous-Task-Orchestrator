@@ -131,9 +131,12 @@ export function useCopilotPage() {
   const [isReconnectScheduled, setIsReconnectScheduled] = useState(false);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const hasShownDisconnectToast = useRef(false);
+  // True after user clicks stop — suppresses reconnect until next send
+  const isExplicitStopRef = useRef(false);
 
   // Consolidated reconnect logic
   function handleReconnect(sid: string) {
+    if (isExplicitStopRef.current) return;
     if (isReconnectScheduled || !sid) return;
 
     const nextAttempt = reconnectAttempts + 1;
@@ -217,6 +220,13 @@ export function useCopilotPage() {
   // sdkStop() aborts the SSE fetch instantly (UI feedback), then we fire
   // the cancel API to actually stop the executor and wait for confirmation.
   async function stop() {
+    // Mark explicit stop so onFinish/onError don't trigger reconnect
+    isExplicitStopRef.current = true;
+    clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = undefined;
+    setReconnectAttempts(0);
+    setIsReconnectScheduled(false);
+
     sdkStop();
     setMessages((prev) => resolveInProgressTools(prev, "cancelled"));
 
@@ -241,6 +251,11 @@ export function useCopilotPage() {
         variant: "destructive",
       });
     }
+
+    // Refresh session so hasActiveStream updates (clears isReconnecting)
+    queryClient.invalidateQueries({
+      queryKey: getGetV2GetSessionQueryKey(sessionId),
+    });
   }
 
   // Hydrate messages from REST API when not actively streaming
@@ -264,6 +279,7 @@ export function useCopilotPage() {
     setReconnectAttempts(0);
     setIsReconnectScheduled(false);
     hasShownDisconnectToast.current = false;
+    isExplicitStopRef.current = false;
     prevStatusRef.current = status; // Reset to avoid cross-session state bleeding
   }, [sessionId, status]);
 
@@ -321,6 +337,9 @@ export function useCopilotPage() {
   async function onSend(message: string) {
     const trimmed = message.trim();
     if (!trimmed) return;
+
+    // New message clears explicit-stop so reconnect works for this stream
+    isExplicitStopRef.current = false;
 
     if (sessionId) {
       sendMessage({ text: trimmed });
@@ -382,10 +401,13 @@ export function useCopilotPage() {
     }
   }, [isDeleting]);
 
-  // True while reconnecting or backend has active stream but we haven't connected yet
+  // True while reconnecting or backend has active stream but we haven't connected yet.
+  // Suppressed after explicit stop (ref gives immediate effect; cache invalidation
+  // will clear hasActiveStream on the next render cycle).
   const isReconnecting =
-    isReconnectScheduled ||
-    (hasActiveStream && status !== "streaming" && status !== "submitted");
+    !isExplicitStopRef.current &&
+    (isReconnectScheduled ||
+      (hasActiveStream && status !== "streaming" && status !== "submitted"));
 
   return {
     sessionId,
